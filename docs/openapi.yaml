@@ -1,0 +1,1812 @@
+openapi: 3.1.0
+info:
+  title: aiResort API
+  version: 1.0.0-draft
+  x-license-status: To be decided before API release
+  description: >-
+    Contract-first REST API for the aiResort MVP. Role authorization, persistence
+    and transaction semantics are enforced by the server. Belarus-only hosting is
+    an infrastructure constraint, not a property guaranteed by this API document.
+servers:
+  - url: /api/v1
+    description: Version 1 API
+tags:
+  - name: Health
+    description: Process-level health check; database readiness is a separate concern.
+  - name: Authentication
+    description: Patient registration, phone verification and session management.
+  - name: Patient
+    description: Self-service schedule and the patient's own paid reservations.
+  - name: Catalog
+    description: Procedure and specialist information and role-filtered availability.
+  - name: Super Admin
+    description: Patient records, catalog administration, free-procedure scheduling and staff account provisioning.
+  - name: Accountant
+    description: Reservation queue, calendar and offline-payment confirmation.
+  - name: Notifications
+    description: Notifications owned by the authenticated account.
+security:
+  - sessionCookie: []
+paths:
+  /health:
+    servers:
+      - url: /
+        description: Unversioned process-level health endpoint
+    get:
+      tags: [Health]
+      operationId: getHealth
+      summary: Check whether the API process is responsive
+      description: This liveness endpoint does not assert PostgreSQL readiness.
+      security: []
+      responses:
+        '200':
+          description: API process is responsive
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [status]
+                properties:
+                  status:
+                    type: string
+                    const: ok
+        '400':
+          description: The request could not be parsed.
+  /auth/register:
+    post:
+      tags: [Authentication]
+      operationId: registerPatient
+      summary: Start patient registration and phone verification
+      description: >-
+        Patient accounts only. Staff accounts are created or invited by an
+        existing Super Admin and cannot use public registration. Creates a
+        short-lived registration challenge. The response must not reveal
+        whether a matching patient record exists.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegistrationRequest'
+      responses:
+        '202':
+          description: Registration request accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistrationChallenge'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          description: Login is already in use
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /auth/verify-phone:
+    post:
+      tags: [Authentication]
+      operationId: verifyPatientPhone
+      summary: Verify registration phone and bind patient account
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PhoneVerificationRequest'
+      responses:
+        '200':
+          description: Phone verified; authenticated session established
+          headers:
+            Set-Cookie:
+              $ref: '#/components/headers/SessionCookie'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthenticatedSession'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '410':
+          description: Challenge expired or already consumed
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /auth/accept-staff-invitation:
+    post:
+      tags: [Authentication]
+      operationId: acceptStaffInvitation
+      summary: Accept a staff invitation and establish a session
+      description: >-
+        Verifies the one-time SMS code sent to the phone number on the
+        invitation. The staff member sets login credentials; the role is taken
+        from the invitation and cannot be selected in this request.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AcceptStaffInvitationRequest'
+      responses:
+        '201':
+          description: Invitation accepted; authenticated session established
+          headers:
+            Set-Cookie:
+              $ref: '#/components/headers/SessionCookie'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthenticatedSession'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          description: Login is already in use
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '410':
+          description: Invitation expired or already consumed
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /auth/login:
+    post:
+      tags: [Authentication]
+      operationId: login
+      summary: Authenticate with login and password
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Authenticated session established
+          headers:
+            Set-Cookie:
+              $ref: '#/components/headers/SessionCookie'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthenticatedSession'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /auth/logout:
+    post:
+      tags: [Authentication]
+      operationId: logout
+      summary: Revoke the current session
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      responses:
+        '204':
+          description: Session revoked
+          headers:
+            Set-Cookie:
+              $ref: '#/components/headers/ClearedSessionCookie'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /auth/me:
+    get:
+      tags: [Authentication]
+      operationId: getCurrentUser
+      summary: Get the authenticated account and role
+      responses:
+        '200':
+          description: Current account
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CurrentUser'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /me/schedule:
+    get:
+      tags: [Patient]
+      operationId: getMySchedule
+      summary: Get the patient's own schedule
+      description: Returns only sessions belonging to the authenticated patient.
+      responses:
+        '200':
+          description: Patient schedule
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ScheduleSession'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /procedures:
+    get:
+      tags: [Catalog]
+      operationId: listProcedures
+      summary: List active procedures
+      parameters:
+        - name: cursor
+          in: query
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: Procedure catalogue
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProcedurePage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /procedures/{procedureId}:
+    parameters:
+      - $ref: '#/components/parameters/ProcedureId'
+    get:
+      tags: [Catalog]
+      operationId: getProcedure
+      summary: Get procedure details, media and specialists
+      responses:
+        '200':
+          description: Procedure details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProcedureDetails'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /procedures/{procedureId}/specialists:
+    parameters:
+      - $ref: '#/components/parameters/ProcedureId'
+    get:
+      tags: [Catalog]
+      operationId: listProcedureSpecialists
+      summary: List active specialists who provide a procedure
+      responses:
+        '200':
+          description: Specialists for the procedure
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Specialist'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /specialists/{specialistId}:
+    parameters:
+      - $ref: '#/components/parameters/SpecialistId'
+    get:
+      tags: [Catalog]
+      operationId: getSpecialist
+      summary: Get specialist profile and procedures
+      responses:
+        '200':
+          description: Specialist profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Specialist'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /specialists/{specialistId}/availability:
+    parameters:
+      - $ref: '#/components/parameters/SpecialistId'
+    get:
+      tags: [Catalog]
+      operationId: getSpecialistAvailability
+      summary: Get availability in a bounded date range
+      description: >-
+        Status visibility is role-aware. A patient may see their own booking
+        details but never another patient's identity or booking details.
+      parameters:
+        - name: from
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: procedureId
+          in: query
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Specialist slot availability
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [timezone, items]
+                properties:
+                  timezone:
+                    type: string
+                    const: Europe/Minsk
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AvailabilitySlot'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /reservations:
+    post:
+      tags: [Patient]
+      operationId: createReservation
+      summary: Reserve multiple available paid-procedure sessions
+      description: >-
+        The server atomically reserves every requested session and sets one
+        server-calculated 20-minute expiry for the booking. Send an
+        Idempotency-Key to safely retry a request.
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateReservationRequest'
+      responses:
+        '201':
+          description: Reservation created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Booking'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: One or more sessions are no longer available
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+  /reservations/{bookingId}/cancel:
+    parameters:
+      - $ref: '#/components/parameters/BookingId'
+    post:
+      tags: [Patient]
+      operationId: cancelReservation
+      summary: Cancel the patient's active reservation
+      description: Cancels the entire unpaid reservation before its server deadline.
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      responses:
+        '200':
+          description: Reservation cancelled and sessions released
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Booking'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Reservation is no longer cancellable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /notifications:
+    get:
+      tags: [Notifications]
+      operationId: listNotifications
+      summary: List notifications for the current account
+      parameters:
+        - name: unreadOnly
+          in: query
+          schema:
+            type: boolean
+            default: false
+        - name: cursor
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Notifications
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Notification'
+                  nextCursor:
+                    type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /notifications/{notificationId}/read:
+    parameters:
+      - name: notificationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags: [Notifications]
+      operationId: markNotificationRead
+      summary: Mark an owned notification as read
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      responses:
+        '204':
+          description: Notification marked as read
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /super-admin/staff-invitations:
+    post:
+      tags: [Super Admin]
+      operationId: createStaffInvitation
+      summary: Invite a staff member by SMS
+      description: >-
+        Creates an invitation for an Accountant or Super Admin using a
+        phone number provided by the current Super Admin. Public staff
+        registration is not available.
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateStaffInvitationRequest'
+      responses:
+        '202':
+          description: Invitation created and SMS challenge sent
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StaffInvitation'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: An account or active invitation already uses this phone number
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /super-admin/patients:
+    get:
+      tags: [Super Admin]
+      operationId: searchPatients
+      summary: Search patient cards by name, phone or room
+      description: >-
+        Room searches may return multiple residents. The caller must select a
+        specific patient card before creating an assignment.
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: query
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+        - name: cursor
+          in: query
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: Matching patient cards
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PatientSearchPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [Super Admin]
+      operationId: createPatient
+      summary: Create a patient card
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatientWrite'
+      responses:
+        '201':
+          description: Patient card created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PatientSearchResult'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+  /super-admin/patients/{patientId}:
+    parameters:
+      - name: patientId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    patch:
+      tags: [Super Admin]
+      operationId: updatePatient
+      summary: Update a patient card
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatientPatch'
+      responses:
+        '200':
+          description: Patient card updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PatientSearchResult'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+  /super-admin/schedule:
+    get:
+      tags: [Super Admin]
+      operationId: getSuperAdminSchedule
+      summary: Get schedule for an administrative date range
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: from
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: specialistId
+          in: query
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Administrative schedule
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AdminCalendarSlot'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /super-admin/assignments:
+    post:
+      tags: [Super Admin]
+      operationId: createAssignment
+      summary: Assign one or more free-procedure sessions to a patient
+      description: Paid procedures must be initiated by the patient through the reservation flow. A billing-flow mismatch returns 422 with code INVALID_PROCEDURE_FLOW.
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateAssignmentRequest'
+      responses:
+        '201':
+          description: Assignment created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Booking'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Patient or specialist schedule conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+  /super-admin/assignments/{bookingId}/cancel:
+    parameters:
+      - $ref: '#/components/parameters/BookingId'
+    post:
+      tags: [Super Admin]
+      operationId: cancelAssignment
+      summary: Cancel an assignment as Super Admin
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      responses:
+        '200':
+          description: Assignment cancelled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Booking'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Assignment cannot be cancelled in its current state
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /super-admin/procedures:
+    post:
+      tags: [Super Admin]
+      operationId: createProcedure
+      summary: Create a procedure catalogue item
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProcedureWrite'
+      responses:
+        '201':
+          description: Procedure created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProcedureDetails'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+  /super-admin/procedures/{procedureId}:
+    parameters:
+      - $ref: '#/components/parameters/ProcedureId'
+    patch:
+      tags: [Super Admin]
+      operationId: updateProcedure
+      summary: Update a procedure catalogue item
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProcedurePatch'
+      responses:
+        '200':
+          description: Procedure updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProcedureDetails'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+  /super-admin/specialists:
+    post:
+      tags: [Super Admin]
+      operationId: createSpecialist
+      summary: Create a specialist profile
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SpecialistWrite'
+      responses:
+        '201':
+          description: Specialist created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Specialist'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+  /super-admin/specialists/{specialistId}:
+    parameters:
+      - $ref: '#/components/parameters/SpecialistId'
+    patch:
+      tags: [Super Admin]
+      operationId: updateSpecialist
+      summary: Update a specialist profile
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SpecialistPatch'
+      responses:
+        '200':
+          description: Specialist updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Specialist'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+  /accountant/reservations:
+    get:
+      tags: [Accountant]
+      operationId: listAccountantReservations
+      summary: List active and historical paid reservations
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum:
+              - ASSIGNED
+              - RESERVED
+              - PAID_CONFIRMED
+              - PARTIALLY_CANCELLED
+              - CANCELLED_PATIENT
+              - CANCELLED_SUPER_ADMIN
+              - EXPIRED
+        - name: from
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: cursor
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Accountant reservation queue
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountantBookingPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /accountant/calendar:
+    get:
+      tags: [Accountant]
+      operationId: getAccountantCalendar
+      summary: Get the accountant's schedule calendar
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: from
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: specialistId
+          in: query
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Accountant calendar
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AdminCalendarSlot'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /accountant/reservations/{bookingId}/confirm-payment:
+    parameters:
+      - $ref: '#/components/parameters/BookingId'
+    post:
+      tags: [Accountant]
+      operationId: confirmReservationPayment
+      summary: Record an offline payment and confirm the reservation
+      description: >-
+        The server verifies the deadline and state, then records payment,
+        updates every session and writes audit/outbox events atomically.
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConfirmPaymentRequest'
+      responses:
+        '200':
+          description: Payment recorded and reservation confirmed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Booking'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Reservation expired, cancelled or already confirmed
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: airesort_session
+      description: Secure, HttpOnly, SameSite session cookie; role comes from server-side account data.
+    csrfToken:
+      type: apiKey
+      in: header
+      name: X-CSRF-Token
+      description: Required on state-changing requests authenticated by session cookie.
+  parameters:
+    ProcedureId:
+      name: procedureId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    SpecialistId:
+      name: specialistId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    BookingId:
+      name: bookingId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: Unique key scoped to the authenticated account and operation.
+      schema:
+        type: string
+        minLength: 16
+        maxLength: 128
+  headers:
+    SessionCookie:
+      description: Opaque session cookie; Secure, HttpOnly and SameSite policy required in production.
+      schema:
+        type: string
+    ClearedSessionCookie:
+      description: Expires the current session cookie.
+      schema:
+        type: string
+  responses:
+    BadRequest:
+      description: Malformed request
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Unauthorized:
+      description: Authentication required or invalid
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Forbidden:
+      description: Authenticated account lacks permission
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    NotFound:
+      description: Resource not found
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Unprocessable:
+      description: Request is syntactically valid but violates a business rule
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    TooManyRequests:
+      description: Rate limit exceeded
+      headers:
+        Retry-After:
+          schema:
+            type: integer
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+  schemas:
+    Problem:
+      type: object
+      description: RFC 9457 problem details with a stable application error code.
+      required: [type, title, status, code, traceId]
+      properties:
+        type:
+          type: string
+          format: uri-reference
+        title:
+          type: string
+        status:
+          type: integer
+          minimum: 400
+          maximum: 599
+        detail:
+          type: string
+        instance:
+          type: string
+          format: uri-reference
+        code:
+          type: string
+        traceId:
+          type: string
+    Role:
+      type: string
+      enum: [PATIENT, SUPER_ADMIN, ACCOUNTANT]
+    StaffRole:
+      type: string
+      description: Staff roles that a Super Admin may assign through an invitation.
+      enum: [SUPER_ADMIN, ACCOUNTANT]
+    SessionStatus:
+      type: string
+      enum:
+        - ASSIGNED
+        - RESERVED
+        - PAID_CONFIRMED
+        - CANCELLED_PATIENT
+        - CANCELLED_SUPER_ADMIN
+        - EXPIRED
+    AvailabilityStatus:
+      type: string
+      enum: [FREE, ASSIGNED, RESERVED, PAID_CONFIRMED, UNAVAILABLE]
+    Location:
+      type: object
+      required: [building, floor, roomNumber]
+      properties:
+        building:
+          type: string
+        floor:
+          type: integer
+        roomNumber:
+          type: string
+        label:
+          type: string
+    MediaAsset:
+      type: object
+      required: [url, mediaType, altText, displayOrder]
+      properties:
+        url:
+          type: string
+          format: uri
+        mediaType:
+          type: string
+          enum: [image/jpeg, image/png, image/webp]
+        altText:
+          type: string
+        displayOrder:
+          type: integer
+          minimum: 0
+    Specialist:
+      type: object
+      required: [id, fullName, activityDirection, experienceYears, education, location]
+      properties:
+        id:
+          type: string
+          format: uuid
+        fullName:
+          type: string
+        photo:
+          $ref: '#/components/schemas/MediaAsset'
+        activityDirection:
+          type: string
+        experienceYears:
+          type: integer
+          minimum: 0
+        education:
+          type: string
+        location:
+          $ref: '#/components/schemas/Location'
+    ProcedureSummary:
+      type: object
+      required: [id, name, description, durationMinutes, billingType, media]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        description:
+          type: string
+        durationMinutes:
+          type: integer
+          minimum: 1
+        billingType:
+          type: string
+          enum: [FREE, PAID]
+        pricePerSession:
+          type: string
+          pattern: '^\d{1,8}(\.\d{1,2})?$'
+          description: Decimal text to avoid binary floating-point representation.
+        currency:
+          type: string
+          const: BYN
+        media:
+          type: array
+          items:
+            $ref: '#/components/schemas/MediaAsset'
+    ProcedureDetails:
+      allOf:
+        - $ref: '#/components/schemas/ProcedureSummary'
+        - type: object
+          required: [benefit, recommendedSessions, specialists]
+          properties:
+            benefit:
+              type: string
+            recommendedSessions:
+              type: integer
+              minimum: 1
+            specialists:
+              type: array
+              items:
+                $ref: '#/components/schemas/Specialist'
+    ProcedurePage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProcedureSummary'
+        nextCursor:
+          type: string
+    RegistrationRequest:
+      type: object
+      additionalProperties: false
+      required: [login, password, fullName, roomNumber, phoneNumber]
+      properties:
+        login:
+          type: string
+          minLength: 3
+          maxLength: 64
+        password:
+          type: string
+          format: password
+          minLength: 12
+        fullName:
+          type: string
+          minLength: 2
+          maxLength: 200
+        roomNumber:
+          type: string
+          minLength: 1
+          maxLength: 32
+        phoneNumber:
+          type: string
+          minLength: 7
+          maxLength: 32
+    RegistrationChallenge:
+      type: object
+      required: [challengeId, message, expiresAt]
+      properties:
+        challengeId:
+          type: string
+          format: uuid
+        message:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+    CreateStaffInvitationRequest:
+      type: object
+      additionalProperties: false
+      required: [fullName, phoneNumber, role]
+      properties:
+        fullName:
+          type: string
+          minLength: 2
+          maxLength: 200
+        phoneNumber:
+          type: string
+          minLength: 7
+          maxLength: 32
+        role:
+          $ref: '#/components/schemas/StaffRole'
+    StaffInvitation:
+      type: object
+      required: [invitationId, role, expiresAt]
+      properties:
+        invitationId:
+          type: string
+          format: uuid
+        role:
+          $ref: '#/components/schemas/StaffRole'
+        expiresAt:
+          type: string
+          format: date-time
+    AcceptStaffInvitationRequest:
+      type: object
+      additionalProperties: false
+      required: [invitationId, code, login, password]
+      properties:
+        invitationId:
+          type: string
+          format: uuid
+        code:
+          type: string
+          minLength: 4
+          maxLength: 10
+        login:
+          type: string
+          minLength: 3
+          maxLength: 64
+        password:
+          type: string
+          format: password
+          minLength: 12
+    PhoneVerificationRequest:
+      type: object
+      additionalProperties: false
+      required: [challengeId, code]
+      properties:
+        challengeId:
+          type: string
+          format: uuid
+        code:
+          type: string
+          minLength: 4
+          maxLength: 10
+    LoginRequest:
+      type: object
+      additionalProperties: false
+      required: [login, password]
+      properties:
+        login:
+          type: string
+        password:
+          type: string
+          format: password
+    AuthenticatedSession:
+      type: object
+      required: [user, csrfToken]
+      properties:
+        user:
+          $ref: '#/components/schemas/CurrentUser'
+        csrfToken:
+          type: string
+    CurrentUser:
+      type: object
+      required: [id, role]
+      properties:
+        id:
+          type: string
+          format: uuid
+        role:
+          $ref: '#/components/schemas/Role'
+        patientId:
+          type: string
+          format: uuid
+    ScheduleSession:
+      type: object
+      required: [id, procedure, specialist, location, startsAt, endsAt, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+        procedure:
+          $ref: '#/components/schemas/ProcedureSummary'
+        specialist:
+          $ref: '#/components/schemas/Specialist'
+        location:
+          $ref: '#/components/schemas/Location'
+        startsAt:
+          type: string
+          format: date-time
+        endsAt:
+          type: string
+          format: date-time
+        status:
+          $ref: '#/components/schemas/SessionStatus'
+        holdExpiresAt:
+          type: string
+          format: date-time
+    AvailabilitySlot:
+      type: object
+      required: [startsAt, endsAt, status]
+      properties:
+        startsAt:
+          type: string
+          format: date-time
+        endsAt:
+          type: string
+          format: date-time
+        status:
+          $ref: '#/components/schemas/AvailabilityStatus'
+        ownBookingId:
+          type: string
+          format: uuid
+    CreateReservationRequest:
+      type: object
+      additionalProperties: false
+      required: [procedureId, specialistId, sessionStartsAt]
+      properties:
+        procedureId:
+          type: string
+          format: uuid
+        specialistId:
+          type: string
+          format: uuid
+        sessionStartsAt:
+          type: array
+          minItems: 1
+          maxItems: 20
+          uniqueItems: true
+          items:
+            type: string
+            format: date-time
+    CreateAssignmentRequest:
+      type: object
+      additionalProperties: false
+      required: [patientId, procedureId, specialistId, sessionStartsAt]
+      properties:
+        patientId:
+          type: string
+          format: uuid
+        procedureId:
+          type: string
+          format: uuid
+        specialistId:
+          type: string
+          format: uuid
+        sessionStartsAt:
+          type: array
+          minItems: 1
+          maxItems: 20
+          uniqueItems: true
+          items:
+            type: string
+            format: date-time
+    Booking:
+      type: object
+      description: >-
+        Aggregate status is derived from its sessions. PARTIALLY_CANCELLED means
+        only a subset of its sessions has been cancelled by a Super Admin.
+      required: [id, patientId, procedureId, specialistId, sessions, status, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        patientId:
+          type: string
+          format: uuid
+        procedureId:
+          type: string
+          format: uuid
+        specialistId:
+          type: string
+          format: uuid
+        sessions:
+          type: array
+          items:
+            $ref: '#/components/schemas/ScheduleSession'
+        status:
+          $ref: '#/components/schemas/BookingStatus'
+        holdExpiresAt:
+          type: string
+          format: date-time
+        totalAmount:
+          type: string
+          pattern: '^\d{1,8}(\.\d{1,2})?$'
+        currency:
+          type: string
+          const: BYN
+        paymentConfirmation:
+          $ref: '#/components/schemas/PaymentConfirmation'
+        createdAt:
+          type: string
+          format: date-time
+    BookingStatus:
+      type: string
+      enum:
+        - ASSIGNED
+        - RESERVED
+        - PAID_CONFIRMED
+        - PARTIALLY_CANCELLED
+        - CANCELLED_PATIENT
+        - CANCELLED_SUPER_ADMIN
+        - EXPIRED
+    PaymentConfirmation:
+      type: object
+      required: [amount, currency, paymentMethod, confirmedAt]
+      properties:
+        amount:
+          type: string
+          pattern: '^\d{1,8}(\.\d{1,2})?$'
+        currency:
+          type: string
+          const: BYN
+        paymentMethod:
+          type: string
+          enum: [CASH, CARD, OTHER]
+        receiptReference:
+          type: string
+        confirmedAt:
+          type: string
+          format: date-time
+    PatientSummary:
+      type: object
+      required: [id, fullName, roomNumber, stayStartsOn, stayEndsOn]
+      properties:
+        id:
+          type: string
+          format: uuid
+        fullName:
+          type: string
+        roomNumber:
+          type: string
+        stayStartsOn:
+          type: string
+          format: date
+        stayEndsOn:
+          type: string
+          format: date
+    PatientSearchResult:
+      allOf:
+        - $ref: '#/components/schemas/PatientSummary'
+        - type: object
+          required: [phoneNumber]
+          properties:
+            phoneNumber:
+              type: string
+              description: Full number returned only to an authorized Super Admin performing patient search.
+    PatientSearchPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PatientSearchResult'
+        nextCursor:
+          type: string
+    AdminCalendarSlot:
+      type: object
+      required: [startsAt, endsAt, status, specialist, location]
+      properties:
+        startsAt:
+          type: string
+          format: date-time
+        endsAt:
+          type: string
+          format: date-time
+        status:
+          $ref: '#/components/schemas/AvailabilityStatus'
+        specialist:
+          type: object
+          required: [id, fullName]
+          properties:
+            id:
+              type: string
+              format: uuid
+            fullName:
+              type: string
+        location:
+          $ref: '#/components/schemas/Location'
+        patient:
+          $ref: '#/components/schemas/PatientSummary'
+        procedure:
+          $ref: '#/components/schemas/ProcedureSummary'
+        bookingId:
+          type: string
+          format: uuid
+        holdExpiresAt:
+          type: string
+          format: date-time
+    AccountantBookingPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            allOf:
+              - $ref: '#/components/schemas/Booking'
+              - type: object
+                required: [patient, status, totalAmount, currency]
+                properties:
+                  patient:
+                    $ref: '#/components/schemas/PatientSummary'
+                  status:
+                    $ref: '#/components/schemas/BookingStatus'
+                  totalAmount:
+                    type: string
+                    pattern: '^\d{1,8}(\.\d{1,2})?$'
+                  currency:
+                    type: string
+                    const: BYN
+        nextCursor:
+          type: string
+    ConfirmPaymentRequest:
+      type: object
+      additionalProperties: false
+      required: [amount, paymentMethod]
+      properties:
+        amount:
+          type: string
+          pattern: '^(0*[1-9]\d{0,7}|0*[1-9]\d{0,7}\.\d{1,2}|0*\.\d*[1-9]\d?)$'
+        paymentMethod:
+          type: string
+          enum: [CASH, CARD, OTHER]
+        receiptReference:
+          type: string
+          maxLength: 128
+    ProcedureWrite:
+      type: object
+      additionalProperties: false
+      required: [name, description, benefit, durationMinutes, recommendedSessions, billingType, media]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 160
+        description:
+          type: string
+          minLength: 1
+          maxLength: 10000
+        benefit:
+          type: string
+          minLength: 1
+          maxLength: 5000
+        durationMinutes:
+          type: integer
+          minimum: 1
+        recommendedSessions:
+          type: integer
+          minimum: 1
+        billingType:
+          type: string
+          enum: [FREE, PAID]
+        pricePerSession:
+          type: string
+          pattern: '^\d{1,8}(\.\d{1,2})?$'
+          description: Required when billingType is PAID; must be absent for FREE procedures.
+        media:
+          type: array
+          items:
+            $ref: '#/components/schemas/MediaAsset'
+    ProcedurePatch:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 160
+        description:
+          type: string
+          minLength: 1
+          maxLength: 10000
+        benefit:
+          type: string
+          minLength: 1
+          maxLength: 5000
+        durationMinutes:
+          type: integer
+          minimum: 1
+        recommendedSessions:
+          type: integer
+          minimum: 1
+        billingType:
+          type: string
+          enum: [FREE, PAID]
+        pricePerSession:
+          type: string
+          pattern: '^\d{1,8}(\.\d{1,2})?$'
+        media:
+          type: array
+          items:
+            $ref: '#/components/schemas/MediaAsset'
+    PatientWrite:
+      type: object
+      additionalProperties: false
+      required: [fullName, phoneNumber, roomNumber, stayStartsOn, stayEndsOn]
+      properties:
+        fullName:
+          type: string
+          minLength: 2
+          maxLength: 200
+        phoneNumber:
+          type: string
+          minLength: 7
+          maxLength: 32
+        roomNumber:
+          type: string
+          minLength: 1
+          maxLength: 32
+        stayStartsOn:
+          type: string
+          format: date
+        stayEndsOn:
+          type: string
+          format: date
+    PatientPatch:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        fullName:
+          type: string
+          minLength: 2
+          maxLength: 200
+        phoneNumber:
+          type: string
+          minLength: 7
+          maxLength: 32
+        roomNumber:
+          type: string
+          minLength: 1
+          maxLength: 32
+        stayStartsOn:
+          type: string
+          format: date
+        stayEndsOn:
+          type: string
+          format: date
+    SpecialistWrite:
+      type: object
+      additionalProperties: false
+      required: [fullName, activityDirection, experienceYears, education, location, procedureIds]
+      properties:
+        fullName:
+          type: string
+          minLength: 2
+          maxLength: 200
+        activityDirection:
+          type: string
+          minLength: 1
+          maxLength: 200
+        experienceYears:
+          type: integer
+          minimum: 0
+        education:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        location:
+          $ref: '#/components/schemas/Location'
+        procedureIds:
+          type: array
+          uniqueItems: true
+          items:
+            type: string
+            format: uuid
+        photo:
+          $ref: '#/components/schemas/MediaAsset'
+    SpecialistPatch:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        fullName:
+          type: string
+          minLength: 2
+          maxLength: 200
+        activityDirection:
+          type: string
+          minLength: 1
+          maxLength: 200
+        experienceYears:
+          type: integer
+          minimum: 0
+        education:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        location:
+          $ref: '#/components/schemas/Location'
+        procedureIds:
+          type: array
+          uniqueItems: true
+          items:
+            type: string
+            format: uuid
+        photo:
+          $ref: '#/components/schemas/MediaAsset'
+    Notification:
+      type: object
+      required: [id, type, createdAt, read]
+      properties:
+        id:
+          type: string
+          format: uuid
+        type:
+          type: string
+          enum: [RESERVATION_CREATED, PAYMENT_CONFIRMED]
+        bookingId:
+          type: string
+          format: uuid
+        createdAt:
+          type: string
+          format: date-time
+        read:
+          type: boolean
