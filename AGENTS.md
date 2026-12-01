@@ -1,5 +1,10 @@
 This is an Expo/React Native mobile application. Prioritize mobile-first patterns, performance, and cross-platform compatibility.
 
+## Project continuity
+
+- At the start of every task or resumed session in this repository, read `ToDo.md` before investigating or changing project files. Use it to restore product decisions, current state, and the next step.
+- At the end of each work session, update `ToDo.md` with completed work, validation results, and the next concrete step. Do not rely on `ToDo.md` alone to bootstrap this rule; this instruction is the entry point.
+
 ## Expo has changed — do not trust your training data
 
 Expo ships breaking changes every SDK release. APIs you remember are likely renamed, moved, or removed. Before writing any code that touches an Expo, EAS, or React Native API:
