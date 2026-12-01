@@ -2,8 +2,12 @@ This is an Expo/React Native mobile application. Prioritize mobile-first pattern
 
 ## Project continuity
 
-- At the start of every task or resumed session in this repository, read `ToDo.md` before investigating or changing project files. Use it to restore product decisions, current state, and the next step.
-- At the end of each work session, update `ToDo.md` with completed work, validation results, and the next concrete step. Do not rely on `ToDo.md` alone to bootstrap this rule; this instruction is the entry point.
+- At the start of every new chat/session in this repository, before project work:
+  1. Inventory and read all applicable instruction and rule files in full: every `AGENTS.md` from the repository root to the working directory and in any subtree relevant to the task, plus applicable `.github/copilot-instructions.md`, `.github/instructions/**/*.instructions.md`, and `.cursor/rules/**` files. Also read any task-specific instructions supplied by the user.
+  2. Read `ToDo.md` and `docs/project-vision.md` in full. Use them to restore project status, decisions, scope, and next steps; do not rely on prior-chat memory or repeat already-settled questions.
+  3. Check `git status` before making changes.
+- Do not assume these files were automatically loaded. If their contents are not already present in the current chat context, open and read them explicitly before investigating or changing project files.
+- At the end of each work session, update `ToDo.md` with completed work, validation results, and the next concrete step. Keep this instruction here as the bootstrap; `ToDo.md` cannot bootstrap its own reading.
 
 ## Expo has changed — do not trust your training data
 
