@@ -148,7 +148,10 @@ erDiagram
         uuid booking_id FK, UK
         uuid confirmed_by_account_id FK
         decimal amount
+        string currency "BYN"
         string payment_method
+        string payment_method_details
+        string receipt_reference
         datetime confirmed_at
         uuid reversed_by_account_id FK
         datetime reversed_at

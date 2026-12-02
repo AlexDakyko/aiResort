@@ -26,23 +26,23 @@ one small, demonstrable, testable result.
 | P1-16.1 | Decide how the patient learns a patient card is ready and handle mismatch or duplicate cards | Done | P1-16 |
 | P1-16.2 | Approve account recovery and identity-verification rules | Done | P1-16.1 |
 | P1-16.3 | Approve OTP lifetime, retry limits and re-send rules for patients and staff | Done | P1-16.1 |
-| P1-17 | Approve specialist working hours, slot intervals, breaks and exceptions | Partial | P0-06 |
+| P1-17 | Approve specialist working hours, slot intervals, breaks and exceptions | Done | P0-06 |
 | P1-17.1 | Approve specialist working hours, step size, breaks, leave and temporary exceptions | Done | P1-17 |
 | P1-17.2 | Approve free, held, occupied and assigned slot definitions | Done | P1-17.1 |
 | P1-17.3 | Approve calendar visibility range, annual calendar updates and September reminder | Done | P1-17.1 |
 | P1-17.4 | Implement annual operating-calendar editing and holiday corrections | Pending | P0-02, P1-17.3 |
 | P1-17.5 | Send Super Admin a September reminder to prepare next year's calendar | Pending | P1-15, P1-17.4 |
-| P1-18 | Approve payment location, deadline handling, cancellation and receipt fields | Partial | P0-06 |
+| P1-18 | Approve payment location, deadline handling, cancellation and receipt fields | Done | P0-06 |
 | P1-18.1 | Decide payment location and maximum delay before Accountant confirmation | Done | P1-18 |
 | P1-18.2 | Approve incorrect-confirmation and administrative-cancellation handling | Done | P1-18.1 |
-| P1-18.3 | Approve payment amount, currency, method and receipt-reference fields | Next | P1-18.1 |
+| P1-18.3 | Approve payment amount, currency, method and receipt-reference fields | Done | P1-18.1 |
 | P0-03 | Reconcile MVP requirements with the API contract and remove draft ambiguity | Partial | P1-16 to P1-18 |
 
 ## 2. UX and design approval
 
 | ID | Task | Status | Depends on |
 |---|---|---|---|
-| P1-19.1 | Create the complete screen inventory for Patient, Super Admin and Accountant | Pending | P1-16 to P1-18 |
+| P1-19.1 | Create the complete screen inventory for Patient, Super Admin and Accountant | Next | P1-16 to P1-18 |
 | P1-19.2 | Define navigation, content order and primary actions for every role | Pending | P1-19.1 |
 | P1-19.3 | Create responsive loading, empty, error and success mockups | Pending | P1-19.2 |
 | P1-19.4 | Review and obtain explicit approval for every approved mockup | Pending | P1-19.3 |

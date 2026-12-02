@@ -1230,6 +1230,8 @@ paths:
         The server verifies the deadline and state, then records payment,
         updates every session and writes audit/outbox events atomically.
         The deadline is the fixed holdExpiresAt returned at reservation creation.
+        The submitted BYN amount must exactly equal the server-calculated
+        booking total. OTHER requires paymentMethodDetails; receiptReference is optional.
       security:
         - sessionCookie: []
           csrfToken: []
@@ -1261,7 +1263,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
         '422':
-          $ref: '#/components/responses/Unprocessable'
+          description: Amount differs from booking total or payment method details are invalid
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
   /accountant/reservations/{bookingId}/reverse-payment-confirmation:
     parameters:
       - $ref: '#/components/parameters/BookingId'
@@ -1897,6 +1903,7 @@ components:
         totalAmount:
           type: string
           pattern: '^\d{1,8}(\.\d{1,2})?$'
+          description: Server-calculated total using the prices fixed for this booking, in BYN.
         currency:
           type: string
           const: BYN
@@ -1982,14 +1989,22 @@ components:
         amount:
           type: string
           pattern: '^\d{1,8}(\.\d{1,2})?$'
+          description: Actual amount received; equals the server-calculated booking total.
         currency:
           type: string
           const: BYN
         paymentMethod:
           type: string
           enum: [CASH, CARD, OTHER]
+        paymentMethodDetails:
+          type: string
+          minLength: 1
+          maxLength: 80
+          description: Required when paymentMethod is OTHER.
         receiptReference:
           type: string
+          maxLength: 128
+          description: Optional receipt or transaction reference.
         confirmedAt:
           type: string
           format: date-time
@@ -2001,6 +2016,14 @@ components:
           type: string
           format: uuid
           description: Accountant who corrected this confirmation.
+      allOf:
+        - if:
+            properties:
+              paymentMethod:
+                const: OTHER
+            required: [paymentMethod]
+          then:
+            required: [paymentMethodDetails]
     PatientSummary:
       type: object
       required: [id, fullName, roomNumber, stayStartsOn, stayEndsOn]
@@ -2097,17 +2120,33 @@ components:
     ConfirmPaymentRequest:
       type: object
       additionalProperties: false
+      description: Amount is submitted in BYN; no other currency is accepted in the MVP.
       required: [amount, paymentMethod]
       properties:
         amount:
           type: string
           pattern: '^(0*[1-9]\d{0,7}|0*[1-9]\d{0,7}\.\d{1,2}|0*\.\d*[1-9]\d?)$'
+          description: Actual amount received; must exactly equal the server-calculated booking total.
         paymentMethod:
           type: string
           enum: [CASH, CARD, OTHER]
+        paymentMethodDetails:
+          type: string
+          minLength: 1
+          maxLength: 80
+          description: Required when paymentMethod is OTHER.
         receiptReference:
           type: string
           maxLength: 128
+          description: Optional receipt or transaction reference.
+      allOf:
+        - if:
+            properties:
+              paymentMethod:
+                const: OTHER
+            required: [paymentMethod]
+          then:
+            required: [paymentMethodDetails]
     CancelAssignmentRequest:
       type: object
       additionalProperties: false
