@@ -34,8 +34,8 @@ one small, demonstrable, testable result.
 | P1-17.5 | Send Super Admin a September reminder to prepare next year's calendar | Pending | P1-15, P1-17.4 |
 | P1-18 | Approve payment location, deadline handling, cancellation and receipt fields | Partial | P0-06 |
 | P1-18.1 | Decide payment location and maximum delay before Accountant confirmation | Done | P1-18 |
-| P1-18.2 | Approve incorrect-confirmation and administrative-cancellation handling | Next | P1-18.1 |
-| P1-18.3 | Approve payment amount, currency, method and receipt-reference fields | Pending | P1-18.1 |
+| P1-18.2 | Approve incorrect-confirmation and administrative-cancellation handling | Done | P1-18.1 |
+| P1-18.3 | Approve payment amount, currency, method and receipt-reference fields | Next | P1-18.1 |
 | P0-03 | Reconcile MVP requirements with the API contract and remove draft ambiguity | Partial | P1-16 to P1-18 |
 
 ## 2. UX and design approval
@@ -91,6 +91,7 @@ approved production UI sequence.
 | P1-14 | Implement idempotent automatic booking expiration | Pending | P1-11 |
 | P1-15 | Implement role-specific notifications and read state | Pending | P1-11, P1-13 |
 | P1-18.4 | Implement default cashier settings and snapshot location/deadline on each booking | Pending | P0-02, P1-17.4, P1-18.1 |
+| P1-18.5 | Implement audited payment-confirmation correction and Super Admin cancellation | Pending | P1-09, P1-11, P1-13, P1-18.2 |
 
 ## 7. Quality engineering
 
@@ -102,7 +103,7 @@ approved production UI sequence.
 | QA-01 | Add API contract and negative authorization tests for every role | Pending | P0-03 and P1 API stories |
 | QA-02 | Add Playwright web E2E and responsive browser coverage | Pending | Approved mockups and UI stories |
 | QA-03 | Run accessibility, keyboard and assistive-technology acceptance checks | Pending | Approved mockups |
-| QA-04 | Run scheduling concurrency, booking deadline and failure-injection tests | Pending | P1-11 to P1-14 |
+| QA-04 | Run scheduling concurrency, booking deadline and failure-injection tests | Pending | P1-11 to P1-14, P1-18.5 |
 | QA-05 | Run full regression and release acceptance before production | Pending | P1 and P2 MVP scope |
 
 QA task IDs are proposed grouping IDs until they are decomposed into numbered

@@ -980,13 +980,24 @@ paths:
     post:
       tags: [Super Admin]
       operationId: cancelAssignment
-      summary: Cancel an assignment as Super Admin
+      summary: Cancel active booking sessions as Super Admin
+      description: >-
+        The Super Admin may cancel selected active sessions in ASSIGNED,
+        RESERVED or PAID_CONFIRMED state. A reason is required and cancelled
+        sessions are released. For paid sessions, payment remains in history;
+        any refund is handled manually outside this system and is not tracked.
       security:
         - sessionCookie: []
           csrfToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CancelAssignmentRequest'
       responses:
         '200':
-          description: Assignment cancelled
+          description: Selected sessions cancelled and released
           content:
             application/json:
               schema:
@@ -998,11 +1009,13 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: Assignment cannot be cancelled in its current state
+          description: No selected session can be cancelled in its current state
           content:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
   /super-admin/procedures:
     post:
       tags: [Super Admin]
@@ -1249,6 +1262,43 @@ paths:
                 $ref: '#/components/schemas/Problem'
         '422':
           $ref: '#/components/responses/Unprocessable'
+  /accountant/reservations/{bookingId}/reverse-payment-confirmation:
+    parameters:
+      - $ref: '#/components/parameters/BookingId'
+    post:
+      tags: [Accountant]
+      operationId: reverseReservationPaymentConfirmation
+      summary: Correct an incorrectly confirmed offline payment
+      description: >-
+        This audited correction never deletes the original payment record.
+        Sessions still in PAID_CONFIRMED return to RESERVED before the original
+        holdExpiresAt, without extending it. If that deadline has passed, those
+        sessions become EXPIRED and are released. Previously cancelled sessions
+        remain cancelled.
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Confirmation corrected; original payment remains in history
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Booking'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Booking has no active payment confirmation to correct
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
 components:
   securitySchemes:
     sessionCookie:
@@ -1925,6 +1975,9 @@ components:
     PaymentConfirmation:
       type: object
       required: [amount, currency, paymentMethod, confirmedAt]
+      description: >-
+        Historical offline payment confirmation. If reversed, the original
+        record remains and reversal metadata is populated.
       properties:
         amount:
           type: string
@@ -1940,6 +1993,14 @@ components:
         confirmedAt:
           type: string
           format: date-time
+        reversedAt:
+          type: string
+          format: date-time
+          description: Time the Accountant corrected this confirmation.
+        reversedBy:
+          type: string
+          format: uuid
+          description: Accountant who corrected this confirmation.
     PatientSummary:
       type: object
       required: [id, fullName, roomNumber, stayStartsOn, stayEndsOn]
@@ -2047,6 +2108,23 @@ components:
         receiptReference:
           type: string
           maxLength: 128
+    CancelAssignmentRequest:
+      type: object
+      additionalProperties: false
+      required: [reason]
+      description: Omit sessionIds to cancel all active sessions in the booking.
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+        sessionIds:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items:
+            type: string
+            format: uuid
     ProcedureWrite:
       type: object
       additionalProperties: false
