@@ -45,6 +45,7 @@ npm run api:start
 - [Prioritized implementation backlog](docs/implementation-backlog.md)
 - [Master task list](docs/task-list.md)
 - [UX screen inventory](docs/ux-screen-inventory.md)
+- [UX navigation and primary actions](docs/ux-navigation-and-actions.md)
 - [API guide](docs/api.md) and [OpenAPI contract](docs/openapi.yaml)
 - [CI/CD policy](docs/ci-cd.md)
 - [Project handoff and next steps](ToDo.md)

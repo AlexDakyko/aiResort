@@ -426,7 +426,8 @@ SMS-код для подтверждения регистрации пациен
 - ER-модель и user flows — [domain-model-and-user-flows.md](./domain-model-and-user-flows.md);
 - приоритизированные истории — [implementation-backlog.md](./implementation-backlog.md);
 - функциональный инвентарь экранов MVP (draft) — [ux-screen-inventory.md](./ux-screen-inventory.md);
+- проект навигации, переходов и основных действий по ролям (draft) — [ux-navigation-and-actions.md](./ux-navigation-and-actions.md);
 - API-контракт — [OpenAPI](./openapi.yaml) и [руководство](./api.md);
 - CI/CD — [ci-cd.md](./ci-cd.md).
 
-Следующий этап — согласовать и синхронизировать эти draft-документы, затем начать маленькие итерации по backlog. Production backend и реальный деплой не начинать до утверждения стека и проверки провайдера на размещение данных в Республике Беларусь.
+Следующий UX-шаг — подготовить адаптивные wireframes/mockups по P1-19.3 и получить явное утверждение по P1-19.4. Production backend и реальный деплой не начинать до прохождения требований/design gates, утверждения стека и проверки провайдера на размещение данных в Республике Беларусь.
