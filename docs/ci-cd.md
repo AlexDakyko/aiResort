@@ -1,7 +1,7 @@
 # aiResort: CI/CD и контроль качества
 
 **Статус:** Draft v0.1  
-**Обновлено:** 1 декабря 2026  
+**Обновлено:** 2 декабря 2026
 **Связанные документы:** [NFR](./non-functional-requirements.md), [архитектура MVP](./architecture-mvp.md), [backlog](./implementation-backlog.md), [OpenAPI](./openapi.yaml)
 
 ## 1. Цели и обязательные правила

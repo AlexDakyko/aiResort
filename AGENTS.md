@@ -9,6 +9,17 @@ This is an Expo/React Native mobile application. Prioritize mobile-first pattern
 - Do not assume these files were automatically loaded. If their contents are not already present in the current chat context, open and read them explicitly before investigating or changing project files.
 - At the end of each work session, update `ToDo.md` with completed work, validation results, and the next concrete step. Keep this instruction here as the bootstrap; `ToDo.md` cannot bootstrap its own reading.
 
+## Documentation and implementation gates
+
+- Treat [docs/project-vision.md](docs/project-vision.md) as the approved product direction, [docs/mvp-requirements.md](docs/mvp-requirements.md) as the MVP requirements source, [docs/architecture-mvp.md](docs/architecture-mvp.md) as the technical design draft, [docs/openapi.yaml](docs/openapi.yaml) as the HTTP contract, and [docs/implementation-backlog.md](docs/implementation-backlog.md) as the work registry.
+- If requirements, design, API, backlog, and implementation disagree, stop and reconcile the documents in this order: product vision → MVP requirements → architecture → OpenAPI/domain model/flows → backlog → implementation.
+- Do not implement a production feature while its requirements story, API contract, role rules, acceptance criteria, and mockups are not approved for the story. The current `App.tsx` is a demonstration prototype, not an approved production interface.
+- Record product, legal, commercial, provider, and operating decisions in the relevant project document. Do not silently invent policy or turn a proposed NFR/architecture value into an approved requirement.
+- Keep a traceable work item ID from `docs/implementation-backlog.md` (for example `P1-09`) for implementation work. Update the task status and validation evidence in the same change when a task is completed or blocked.
+- When reporting progress to the user, always state the current task ID and the next task ID so project position remains clear.
+- Documentation-only changes do not require lint/typecheck/test runs unless they alter executable contracts or add documentation validation to CI. For code changes, run the smallest relevant test first, then the repository-required lint, typecheck, test/coverage, build, and contract checks.
+- Do not commit unless the user explicitly requests a commit or a prior repository rule clearly requires one. Never amend or rewrite Git history unless the user explicitly asks.
+
 ## Expo has changed — do not trust your training data
 
 Expo ships breaking changes every SDK release. APIs you remember are likely renamed, moved, or removed. Before writing any code that touches an Expo, EAS, or React Native API:

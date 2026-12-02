@@ -62,7 +62,10 @@ paths:
         Patient accounts only. Staff accounts are created or invited by an
         existing Super Admin and cannot use public registration. Creates a
         short-lived registration challenge. The response must not reveal
-        whether a matching patient record exists.
+        whether a matching patient record exists. The challenge is created
+        only after the patient submits the registration attempt; no separate
+        ready-card notification is sent beforehand. Patient OTP lifetime is
+        5 minutes, with 3 verification attempts and resend limits.
       security: []
       requestBody:
         required: true
@@ -119,6 +122,100 @@ paths:
                 $ref: '#/components/schemas/Problem'
         '429':
           $ref: '#/components/responses/TooManyRequests'
+  /auth/recovery:
+    post:
+      tags: [Authentication]
+      operationId: startPatientAccountRecovery
+      summary: Start verified patient account recovery
+      description: >-
+        Starts account recovery for an existing patient. The request is
+        identified by phone number and Latin surname/given name. Recovery
+        requires SMS verification and explicit Super Admin approval. Repeated
+        requests are limited to one request per 2 minutes, with a maximum of
+        3 requests before a 24-hour lockout.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccountRecoveryRequest'
+      responses:
+        '202':
+          description: Recovery challenge created for SMS verification
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountRecoveryChallenge'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /auth/recovery/verify:
+    post:
+      tags: [Authentication]
+      operationId: verifyPatientAccountRecovery
+      summary: Verify SMS for patient account recovery
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccountRecoveryVerificationRequest'
+      responses:
+        '202':
+          description: SMS verification accepted; awaiting Super Admin approval
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountRecoveryPending'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '410':
+          description: Recovery challenge expired or already consumed
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /super-admin/account-recovery/{recoveryId}/approve:
+    post:
+      tags: [Super Admin]
+      operationId: approvePatientAccountRecovery
+      summary: Approve a patient account recovery request
+      description: >-
+        Explicit Super Admin approval is required after SMS verification.
+        Approval may restore access to the existing account or create only the
+        approved linked account; it must never merge or create accounts
+        automatically.
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: recoveryId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Recovery approved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountRecoveryApproved'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Recovery request is not pending or approval conflicts with account identity
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
   /auth/accept-staff-invitation:
     post:
       tags: [Authentication]
@@ -127,7 +224,8 @@ paths:
       description: >-
         Verifies the one-time SMS code sent to the phone number on the
         invitation. The staff member sets login credentials; the role is taken
-        from the invitation and cannot be selected in this request.
+        from the invitation and cannot be selected in this request. Staff OTP
+        uses the same 5-minute lifetime and 3-attempt limit as patient OTP.
       security: []
       requestBody:
         required: true
@@ -340,6 +438,10 @@ paths:
       description: >-
         Status visibility is role-aware. A patient may see their own booking
         details but never another patient's identity or booking details.
+        Other patients see owner-held, assigned or paid-confirmed intervals
+        as UNAVAILABLE. Cancelled and expired sessions do not block availability.
+        Patient calendar queries are limited to the period from 3 months before
+        through 3 months after the current date.
       parameters:
         - name: from
           in: query
@@ -387,8 +489,11 @@ paths:
       summary: Reserve multiple available paid-procedure sessions
       description: >-
         The server atomically reserves every requested session and sets one
-        server-calculated 20-minute expiry for the booking. Send an
-        Idempotency-Key to safely retry a request.
+        server-calculated expiry at the close of the next payment business day
+        using the resort's operating calendar. The default cashier location
+        and exact expiry are returned with the booking. The expiry is fixed
+        when the reservation is created; later calendar edits affect future
+        reservations only. Send an Idempotency-Key to safely retry a request.
       security:
         - sessionCookie: []
           csrfToken: []
@@ -428,7 +533,9 @@ paths:
       tags: [Patient]
       operationId: cancelReservation
       summary: Cancel the patient's active reservation
-      description: Cancels the entire unpaid reservation before its server deadline.
+      description: >-
+        Cancels the entire unpaid reservation before its server deadline.
+        Only the patient who owns the reservation may perform this action.
       security:
         - sessionCookie: []
           csrfToken: []
@@ -689,6 +796,144 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+  /super-admin/payment-settings:
+    get:
+      tags: [Super Admin]
+      operationId: getPaymentSettings
+      summary: Get the default cashier and payment business hours
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: Current deployment's default cashier and operating hours
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentSettings'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    put:
+      tags: [Super Admin]
+      operationId: updatePaymentSettings
+      summary: Set the default cashier and payment business hours
+      description: Applies to future reservations in this resort's isolated deployment.
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PaymentSettings'
+      responses:
+        '200':
+          description: Payment settings updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentSettings'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /super-admin/operating-calendar/{year}:
+    parameters:
+      - name: year
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 2020
+          maximum: 2200
+    get:
+      tags: [Super Admin]
+      operationId: getOperatingCalendar
+      summary: Get national holidays and resort working-day overrides
+      description: Only the current year and following year are editable in this deployment.
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: Operating calendar for this isolated resort deployment
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OperatingCalendar'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    put:
+      tags: [Super Admin]
+      operationId: updateOperatingCalendar
+      summary: Correct national holidays and resort-specific working days
+      description: >-
+        Super Admin may update the current or next year at any time. Calendar
+        changes affect future reservations only; deadlines already issued to
+        patients remain fixed. A September reminder prompts preparation of the
+        following year's calendar.
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OperatingCalendar'
+      responses:
+        '200':
+          description: Operating calendar updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OperatingCalendar'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /super-admin/specialists/{specialistId}/availability-exceptions:
+    parameters:
+      - $ref: '#/components/parameters/SpecialistId'
+    post:
+      tags: [Super Admin]
+      operationId: createSpecialistAvailabilityException
+      summary: Close or add specialist availability for a date/time range
+      description: >-
+        Creates a temporary CLOSED or EXTRA_HOURS exception for one specialist.
+        CLOSED ranges block leave or individual unavailable periods.
+        Slot boundaries for the calendar are derived from each procedure's
+        duration, not from a fixed specialist-wide slot step.
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateAvailabilityExceptionRequest'
+      responses:
+        '201':
+          description: Availability exception created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AvailabilityException'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: Exception conflicts with an existing assigned or paid-confirmed session
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
   /super-admin/assignments:
     post:
       tags: [Super Admin]
@@ -971,6 +1216,7 @@ paths:
       description: >-
         The server verifies the deadline and state, then records payment,
         updates every session and writes audit/outbox events atomically.
+        The deadline is the fixed holdExpiresAt returned at reservation creation.
       security:
         - sessionCookie: []
           csrfToken: []
@@ -1242,7 +1488,7 @@ components:
     RegistrationRequest:
       type: object
       additionalProperties: false
-      required: [login, password, fullName, roomNumber, phoneNumber]
+      required: [login, password, fullName, surnameLatin, givenNameLatin, phoneNumber]
       properties:
         login:
           type: string
@@ -1256,9 +1502,18 @@ components:
           type: string
           minLength: 2
           maxLength: 200
-        roomNumber:
+        surnameLatin:
           type: string
           minLength: 1
+          maxLength: 100
+          pattern: '^[A-Za-z][A-Za-z- ]*$'
+        givenNameLatin:
+          type: string
+          minLength: 1
+          maxLength: 100
+          pattern: '^[A-Za-z][A-Za-z- ]*$'
+        roomNumber:
+          type: string
           maxLength: 32
         phoneNumber:
           type: string
@@ -1276,6 +1531,78 @@ components:
         expiresAt:
           type: string
           format: date-time
+          description: Registration challenge expires 5 minutes after creation.
+    AccountRecoveryRequest:
+      type: object
+      additionalProperties: false
+      required: [phoneNumber, surnameLatin, givenNameLatin]
+      properties:
+        phoneNumber:
+          type: string
+          minLength: 7
+          maxLength: 32
+        surnameLatin:
+          type: string
+          minLength: 1
+          maxLength: 100
+          pattern: '^[A-Za-z][A-Za-z- ]*$'
+        givenNameLatin:
+          type: string
+          minLength: 1
+          maxLength: 100
+          pattern: '^[A-Za-z][A-Za-z- ]*$'
+        roomNumber:
+          type: string
+          maxLength: 32
+    AccountRecoveryChallenge:
+      type: object
+      required: [recoveryId, challengeId, expiresAt]
+      properties:
+        recoveryId:
+          type: string
+          format: uuid
+        challengeId:
+          type: string
+          format: uuid
+        expiresAt:
+          type: string
+          format: date-time
+          description: Recovery challenge expires 5 minutes after creation.
+    AccountRecoveryVerificationRequest:
+      type: object
+      additionalProperties: false
+      required: [recoveryId, challengeId, code]
+      properties:
+        recoveryId:
+          type: string
+          format: uuid
+        challengeId:
+          type: string
+          format: uuid
+        code:
+          type: string
+          minLength: 4
+          maxLength: 10
+    AccountRecoveryPending:
+      type: object
+      required: [recoveryId, status]
+      properties:
+        recoveryId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          const: pending_super_admin_approval
+    AccountRecoveryApproved:
+      type: object
+      required: [recoveryId, status]
+      properties:
+        recoveryId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          const: approved
     CreateStaffInvitationRequest:
       type: object
       additionalProperties: false
@@ -1404,6 +1731,44 @@ components:
         ownBookingId:
           type: string
           format: uuid
+    CreateAvailabilityExceptionRequest:
+      type: object
+      additionalProperties: false
+      required: [type, startsAt, endsAt]
+      properties:
+        type:
+          type: string
+          enum: [CLOSED, EXTRA_HOURS]
+        startsAt:
+          type: string
+          format: date-time
+          description: Start in Europe/Minsk local time; represented in RFC 3339.
+        endsAt:
+          type: string
+          format: date-time
+          description: End in Europe/Minsk local time; represented in RFC 3339.
+    AvailabilityException:
+      type: object
+      required: [id, specialistId, type, startsAt, endsAt, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        specialistId:
+          type: string
+          format: uuid
+        type:
+          type: string
+          enum: [CLOSED, EXTRA_HOURS]
+        startsAt:
+          type: string
+          format: date-time
+        endsAt:
+          type: string
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
     CreateReservationRequest:
       type: object
       additionalProperties: false
@@ -1473,6 +1838,12 @@ components:
         holdExpiresAt:
           type: string
           format: date-time
+          description: >-
+            Server-calculated close of the next payment business day in
+            Europe/Minsk, fixed at booking creation.
+        paymentLocation:
+          $ref: '#/components/schemas/PaymentLocation'
+          description: Snapshot of the default cashier assigned when this reservation was created.
         totalAmount:
           type: string
           pattern: '^\d{1,8}(\.\d{1,2})?$'
@@ -1484,6 +1855,63 @@ components:
         createdAt:
           type: string
           format: date-time
+    PaymentLocation:
+      type: object
+      required: [name, address, openingHours, timezone]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        address:
+          type: string
+          minLength: 1
+          maxLength: 300
+        openingHours:
+          type: string
+          description: Human-readable cashier operating hours for the resort.
+        timezone:
+          type: string
+          const: Europe/Minsk
+    PaymentSettings:
+      type: object
+      required: [defaultCashier, timezone]
+      properties:
+        defaultCashier:
+          $ref: '#/components/schemas/PaymentLocation'
+        timezone:
+          type: string
+          const: Europe/Minsk
+    OperatingCalendar:
+      type: object
+      required: [year, timezone, days]
+      properties:
+        year:
+          type: integer
+        timezone:
+          type: string
+          const: Europe/Minsk
+        days:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [date, isWorkingDay]
+            properties:
+              date:
+                type: string
+                format: date
+              isWorkingDay:
+                type: boolean
+              description:
+                type: string
+                maxLength: 200
+              paymentOpeningTime:
+                type: string
+                pattern: '^(?:[01][0-9]|2[0-3]):[0-5][0-9]$'
+              paymentClosingTime:
+                type: string
+                pattern: '^(?:[01][0-9]|2[0-3]):[0-5][0-9]$'
     BookingStatus:
       type: string
       enum:

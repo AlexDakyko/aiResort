@@ -2,6 +2,7 @@
 
 **Статус:** Draft for review  
 **Версия:** 0.1  
+**Обновлено:** 2 декабря 2026
 **Источник требований:** [MVP Requirements](./mvp-requirements.md)  
 **Связанные документы:** [MVP Architecture](./architecture-mvp.md), [NFR](./non-functional-requirements.md)
 
@@ -94,17 +95,28 @@ erDiagram
         int weekday
         time starts_at_local
         time ends_at_local
-        int slot_step_minutes
         string timezone
+    }
+
+    AVAILABILITY_BREAK {
+        uuid id PK
+        uuid specialist_id FK
+        int weekday
+        time starts_at_local
+        time ends_at_local
+        string timezone
+        date effective_from
+        date effective_to
     }
 
     AVAILABILITY_EXCEPTION {
         uuid id PK
         uuid specialist_id FK
-        date exception_date
-        time starts_at_local
-        time ends_at_local
+        datetime starts_at_utc
+        datetime ends_at_utc
         string type "CLOSED | EXTRA_HOURS"
+        uuid created_by_account_id FK
+        datetime created_at
     }
 
     BOOKING {
@@ -116,6 +128,7 @@ erDiagram
         uuid created_by_account_id FK
         decimal price_per_session_snapshot
         datetime hold_expires_at
+        string payment_location_snapshot
         datetime created_at
     }
 
@@ -195,6 +208,7 @@ erDiagram
     PROCEDURE ||--o{ SPECIALIST_PROCEDURE : performed_by
     LOCATION ||--o{ SPECIALIST : assigned_location
     SPECIALIST ||--o{ AVAILABILITY_WINDOW : has
+    SPECIALIST ||--o{ AVAILABILITY_BREAK : has
     SPECIALIST ||--o{ AVAILABILITY_EXCEPTION : has
     PATIENT ||--o{ BOOKING : owns
     PROCEDURE ||--o{ BOOKING : booked_as
@@ -250,7 +264,7 @@ flowchart TD
     I --> J{Серверная проверка доступности}
     J -- Конфликт --> K[Показать причину и обновить календарь]
     K --> G
-    J -- Свободно --> L[Создать бронь: транзакция, срок 20 минут]
+    J -- Свободно --> L[Создать бронь: транзакция, дедлайн по календарю оплаты]
     L --> M[Уведомить Админа-Бухгалтера]
     M --> N[Показать серую бронь и таймер пациенту]
     N --> O{Действие до истечения срока}
