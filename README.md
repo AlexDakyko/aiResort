@@ -44,6 +44,7 @@ npm run api:start
 - [Entity model and user flows](docs/domain-model-and-user-flows.md)
 - [Prioritized implementation backlog](docs/implementation-backlog.md)
 - [Master task list](docs/task-list.md)
+- [UX screen inventory](docs/ux-screen-inventory.md)
 - [API guide](docs/api.md) and [OpenAPI contract](docs/openapi.yaml)
 - [CI/CD policy](docs/ci-cd.md)
 - [Project handoff and next steps](ToDo.md)

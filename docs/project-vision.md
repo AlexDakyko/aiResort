@@ -425,6 +425,7 @@ SMS-код для подтверждения регистрации пациен
 - архитектура — [architecture-mvp.md](./architecture-mvp.md);
 - ER-модель и user flows — [domain-model-and-user-flows.md](./domain-model-and-user-flows.md);
 - приоритизированные истории — [implementation-backlog.md](./implementation-backlog.md);
+- функциональный инвентарь экранов MVP (draft) — [ux-screen-inventory.md](./ux-screen-inventory.md);
 - API-контракт — [OpenAPI](./openapi.yaml) и [руководство](./api.md);
 - CI/CD — [ci-cd.md](./ci-cd.md).
 
