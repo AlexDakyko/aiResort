@@ -1,0 +1,83 @@
+{
+  "version": 1,
+  "initialization": "module",
+  "canvases": [
+    {
+      "id": "airesort-ux-mockups",
+      "displayName": "aiResort UX Mockups",
+      "description": "Responsive P1-19.3 wireframes and UI states for aiResort MVP review.",
+      "actions": [
+        {
+          "name": "set_role",
+          "description": "Switch the preview between Patient, Super Admin, and Accountant.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "role": {
+                "type": "string",
+                "enum": ["patient", "superadmin", "accountant"]
+              }
+            },
+            "required": ["role"]
+          }
+        },
+        {
+          "name": "set_screen",
+          "description": "Choose a screen from the P1-19.3 mockup inventory.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "screen": {
+                "type": "string",
+                "pattern": "^(G-[0-9]{2}|P-[0-9]{2}|SA-[0-9]{2}|A-[0-9]{2})$"
+              }
+            },
+            "required": ["screen"]
+          }
+        },
+        {
+          "name": "set_viewport",
+          "description": "Switch the preview between mobile and desktop widths.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "viewport": {
+                "type": "string",
+                "enum": ["mobile", "desktop"]
+              }
+            },
+            "required": ["viewport"]
+          }
+        },
+        {
+          "name": "set_state",
+          "description": "Switch the preview content state.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "state": {
+                "type": "string",
+                "enum": ["loaded", "loading", "empty", "error", "success"]
+              }
+            },
+            "required": ["state"]
+          }
+        },
+        {
+          "name": "set_review_note",
+          "description": "Save a review note for P1-19.4.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "note": {
+                "type": "string",
+                "maxLength": 4000
+              }
+            },
+            "required": ["note"]
+          }
+        }
+      ]
+    }
+  ]
+}
