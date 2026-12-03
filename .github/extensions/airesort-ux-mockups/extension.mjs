@@ -9,6 +9,13 @@ import {
   joinSession,
 } from "@github/copilot-sdk/extension";
 import declaration from "./extension.json" with { type: "json" };
+import {
+  normalizeScreenState,
+  roleForScreen,
+  roles,
+  states,
+  viewports,
+} from "./state.mjs";
 
 const canvasId = "airesort-ux-mockups";
 const copilotHome = process.env.COPILOT_HOME?.trim()
@@ -17,6 +24,7 @@ const copilotHome = process.env.COPILOT_HOME?.trim()
 const stateDir = path.join(copilotHome, "extension-data", canvasId);
 const stateFile = path.join(stateDir, "review-state.json");
 const servers = new Map();
+const instanceStates = new Map();
 
 const defaults = {
   role: "patient",
@@ -52,16 +60,16 @@ function loadState() {
         : null;
     if (
       !state ||
-      !["patient", "superadmin", "accountant"].includes(state.role) ||
-      !["mobile", "desktop"].includes(state.viewport) ||
-      !["loaded", "loading", "empty", "error", "success"].includes(state.state) ||
+      !roles.includes(state.role) ||
+      !viewports.includes(state.viewport) ||
+      !states.includes(state.state) ||
       !/^(G-[0-9]{2}|P-[0-9]{2}|SA-[0-9]{2}|A-[0-9]{2})$/.test(state.screen) ||
       typeof state.note !== "string" ||
       state.note.length > 4000
     ) {
       throw new Error("Invalid review state shape");
     }
-    return state;
+    return normalizeScreenState(state);
   } catch (error) {
     throw new CanvasError(
       "review_state_invalid",
@@ -70,7 +78,7 @@ function loadState() {
   }
 }
 
-function saveState(state) {
+function saveState(instanceId, state) {
   ensureStateDir();
   const payload = JSON.stringify(
     { format: "airesort-ux-review", version: 1, state },
@@ -82,11 +90,20 @@ function saveState(state) {
     `.review-state-${process.pid}-${crypto.randomUUID()}.tmp`,
   );
   fs.writeFileSync(temp, payload, "utf8");
-  fs.renameSync(temp, stateFile);
+  try {
+    fs.renameSync(temp, stateFile);
+  } catch (error) {
+    fs.writeFileSync(stateFile, payload, "utf8");
+    if (fs.existsSync(temp)) fs.rmSync(temp, { force: true });
+  }
+  instanceStates.set(instanceId, { ...state });
 }
 
 function getInstanceState(instanceId) {
-  return loadState();
+  if (!instanceStates.has(instanceId)) {
+    instanceStates.set(instanceId, loadState());
+  }
+  return instanceStates.get(instanceId);
 }
 
 function htmlPage(instanceId) {
@@ -313,6 +330,7 @@ function htmlPage(instanceId) {
     const reviewNote = document.querySelector("#reviewNote");
     const notice = document.querySelector("#notice");
     let activeScreen = initial.screen;
+    let lastAppliedState = "";
 
     function currentScreen() {
       const screen = screenById[activeScreen];
@@ -535,9 +553,47 @@ function htmlPage(instanceId) {
         if (!response.ok || !result.ok) {
           throw new Error(result.error ?? "Не удалось сохранить состояние макета");
         }
+        if (result.state) applyState(result.state);
         notice.textContent = "Сохранено локально.";
       } catch (error) {
         notice.textContent = "Ошибка: " + error.message;
+      }
+    }
+
+    function applyState(state) {
+      if (!state || typeof state !== "object") return;
+      const fingerprint = JSON.stringify(state);
+      if (fingerprint === lastAppliedState) return;
+      lastAppliedState = fingerprint;
+      if (["patient","superadmin","accountant"].includes(state.role)) {
+        roleSelect.value = state.role;
+        activeScreen = state.screen && screenById[state.screen]?.role !== "general"
+          ? state.screen
+          : roles[state.role].start;
+      }
+      if (["mobile","desktop"].includes(state.viewport)) {
+        initial.viewport = state.viewport;
+        frame.classList.toggle("desktop", state.viewport === "desktop");
+        mobileBtn.setAttribute("aria-pressed", String(state.viewport === "mobile"));
+        desktopBtn.setAttribute("aria-pressed", String(state.viewport === "desktop"));
+      }
+      if (["loaded","loading","empty","error","success"].includes(state.state)) {
+        stateSelect.value = state.state;
+      }
+      if (typeof state.note === "string" && document.activeElement !== reviewNote) {
+        reviewNote.value = state.note;
+      }
+      render();
+    }
+
+    async function pollState() {
+      try {
+        const response = await fetch("/state", {cache:"no-store"});
+        if (!response.ok) return;
+        const result = await response.json();
+        if (result.state) applyState(result.state);
+      } catch (_) {
+        // The canvas stays usable while a transient state request fails.
       }
     }
 
@@ -595,6 +651,7 @@ function htmlPage(instanceId) {
     mobileBtn.setAttribute("aria-pressed", String(initial.viewport === "mobile"));
     desktopBtn.setAttribute("aria-pressed", String(initial.viewport === "desktop"));
     render();
+    window.setInterval(pollState, 750);
   </script>
 </body>
 </html>`;
@@ -602,7 +659,7 @@ function htmlPage(instanceId) {
 
 const actionHandlers = {
   set_role: async ({ instanceId, input }) => {
-    if (!["patient", "superadmin", "accountant"].includes(input.role)) {
+    if (!roles.includes(input.role)) {
       throw new CanvasError("invalid_role", "Неизвестная роль");
     }
     const state = getInstanceState(instanceId);
@@ -612,8 +669,8 @@ const actionHandlers = {
       superadmin: "SA-01",
       accountant: "A-02",
     }[input.role];
-    saveState(state);
-    return { ok: true, role: state.role };
+    saveState(instanceId, state);
+    return { ok: true, role: state.role, state };
   },
   set_screen: async ({ instanceId, input }) => {
     if (typeof input.screen !== "string" ||
@@ -622,26 +679,28 @@ const actionHandlers = {
     }
     const state = getInstanceState(instanceId);
     state.screen = input.screen;
-    saveState(state);
-    return { ok: true, screen: state.screen };
+    const screenRole = roleForScreen(input.screen);
+    if (screenRole) state.role = screenRole;
+    saveState(instanceId, state);
+    return { ok: true, screen: state.screen, state };
   },
   set_viewport: async ({ instanceId, input }) => {
-    if (!["mobile", "desktop"].includes(input.viewport)) {
+    if (!viewports.includes(input.viewport)) {
       throw new CanvasError("invalid_viewport", "Неизвестная ширина макета");
     }
     const state = getInstanceState(instanceId);
     state.viewport = input.viewport;
-    saveState(state);
-    return { ok: true, viewport: state.viewport };
+    saveState(instanceId, state);
+    return { ok: true, viewport: state.viewport, state };
   },
   set_state: async ({ instanceId, input }) => {
-    if (!["loaded", "loading", "empty", "error", "success"].includes(input.state)) {
+    if (!states.includes(input.state)) {
       throw new CanvasError("invalid_state", "Неизвестное состояние макета");
     }
     const state = getInstanceState(instanceId);
     state.state = input.state;
-    saveState(state);
-    return { ok: true, state: state.state };
+    saveState(instanceId, state);
+    return { ok: true, state };
   },
   set_review_note: async ({ instanceId, input }) => {
     if (typeof input.note !== "string" || input.note.length > 4000) {
@@ -649,8 +708,8 @@ const actionHandlers = {
     }
     const state = getInstanceState(instanceId);
     state.note = input.note;
-    saveState(state);
-    return { ok: true, note: state.note };
+    saveState(instanceId, state);
+    return { ok: true, note: state.note, state };
   },
 };
 
@@ -680,6 +739,14 @@ const canvases = declaration.canvases.map((canvas) =>
           }
           return;
         }
+        if (request.url === "/state" && request.method === "GET") {
+          response.writeHead(200, {
+            "content-type": "application/json",
+            "cache-control": "no-store",
+          });
+          response.end(JSON.stringify({ ok: true, state: getInstanceState(instanceId) }));
+          return;
+        }
         if (request.url === "/action" && request.method === "POST") {
           let body = "";
           request.on("data", (chunk) => {
@@ -692,12 +759,12 @@ const canvases = declaration.canvases.map((canvas) =>
               if (!actionHandlers[payload.name]) {
                 throw new Error("Unknown action");
               }
-              await actionHandlers[payload.name]({
+              const actionResult = await actionHandlers[payload.name]({
                 instanceId,
                 input: payload.input ?? {},
               });
               response.writeHead(200, { "content-type": "application/json" });
-              response.end(JSON.stringify({ ok: true }));
+              response.end(JSON.stringify(actionResult));
             } catch (error) {
               response.writeHead(400, { "content-type": "application/json" });
               response.end(JSON.stringify({
@@ -728,6 +795,7 @@ const canvases = declaration.canvases.map((canvas) =>
       const existing = servers.get(instanceId);
       if (!existing) return;
       servers.delete(instanceId);
+      instanceStates.delete(instanceId);
       await new Promise((resolve) => existing.server.close(resolve));
     },
   }),

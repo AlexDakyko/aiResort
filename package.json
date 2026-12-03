@@ -35,6 +35,7 @@
     "api:start": "node dist-api/index.js",
     "lint": "expo lint",
     "test": "jest --runInBand",
+    "test:ux-canvas": "node --test .github/extensions/airesort-ux-mockups/state.node-test.mjs",
     "test:coverage": "jest --coverage --runInBand"
   },
   "private": true,

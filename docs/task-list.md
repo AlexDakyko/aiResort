@@ -44,7 +44,7 @@ one small, demonstrable, testable result.
 |---|---|---|---|
 | P1-19.1 | Create the complete screen inventory for Patient, Super Admin and Accountant | Done | P1-16 to P1-18 |
 | P1-19.2 | Define navigation, content order and primary actions for every role | Done | P1-19.1 |
-| P1-19.3 | Create responsive loading, empty, error and success mockups | Next | P1-19.2 |
+| P1-19.3 | Create responsive loading, empty, error and success mockups | Partial — canvas state sync fixed; visual smoke-test and full screen review pending | P1-19.2 |
 | P1-19.4 | Review and obtain explicit approval for every approved mockup | Pending | P1-19.3 |
 
 The existing `App.tsx` remains a demonstration prototype and is not in this
