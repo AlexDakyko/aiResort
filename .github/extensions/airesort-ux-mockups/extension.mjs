@@ -567,7 +567,7 @@ function htmlPage(instanceId) {
       lastAppliedState = fingerprint;
       if (["patient","superadmin","accountant"].includes(state.role)) {
         roleSelect.value = state.role;
-        activeScreen = state.screen && screenById[state.screen]?.role !== "general"
+        activeScreen = state.screen && screenById[state.screen]
           ? state.screen
           : roles[state.role].start;
       }

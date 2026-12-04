@@ -1,7 +1,7 @@
 # aiResort: Master Task List
 
 **Status:** Active  
-**Updated:** 2026-12-02  
+**Updated:** 2026-12-04
 **Detailed source:** [Implementation backlog](./implementation-backlog.md)
 
 This is the navigation-level list of all project work. IDs and acceptance
@@ -44,8 +44,8 @@ one small, demonstrable, testable result.
 |---|---|---|---|
 | P1-19.1 | Create the complete screen inventory for Patient, Super Admin and Accountant | Done | P1-16 to P1-18 |
 | P1-19.2 | Define navigation, content order and primary actions for every role | Done | P1-19.1 |
-| P1-19.3 | Create responsive loading, empty, error and success mockups | Partial — canvas state sync fixed; visual smoke-test and full screen review pending | P1-19.2 |
-| P1-19.4 | Review and obtain explicit approval for every approved mockup | Pending | P1-19.3 |
+| P1-19.3 | Create responsive loading, empty, error and success mockups | Done — 102 loaded and 8 state checks passed in mobile/desktop | P1-19.2 |
+| P1-19.4 | Review and obtain explicit approval for every approved mockup | Next | P1-19.3 |
 
 The existing `App.tsx` remains a demonstration prototype and is not in this
 approved production UI sequence.
