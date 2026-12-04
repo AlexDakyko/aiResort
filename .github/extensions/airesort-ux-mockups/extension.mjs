@@ -160,7 +160,18 @@ function htmlPage(instanceId) {
     .card p { margin:5px 0; color:var(--muted); overflow-wrap:anywhere; }
     .field-list { display:grid; gap:10px; max-width:680px; }
     .field { display:grid; gap:4px; color:var(--muted); font-size:12px; }
-    .field-value { min-height:40px; padding:9px 10px; border:1px solid var(--line); border-radius:8px; color:var(--ink); background:#fff; font-size:14px; }
+    .field-value { width:100%; min-height:40px; padding:9px 10px; border:1px solid var(--line); border-radius:8px; color:var(--ink); background:#fff; font:inherit; font-size:14px; }
+    .validation-message { margin:2px 0 0; color:var(--muted); font-size:12px; }
+    .validation-message.error { color:var(--red); }
+    .validation-message.success { color:var(--green); }
+    .schedule-modes { display:flex; flex-wrap:wrap; gap:6px; margin:12px 0; }
+    .schedule-modes button[aria-pressed="true"] { border-color:var(--green); background:var(--green); color:#fff; }
+    .calendar-grid { width:100%; margin:12px 0; border-collapse:collapse; table-layout:fixed; }
+    .calendar-grid th,.calendar-grid td { padding:5px 3px; border:1px solid var(--line); text-align:center; font-size:11px; overflow-wrap:anywhere; }
+    .calendar-grid th:first-child,.calendar-grid td:first-child { width:52px; font-weight:700; }
+    .calendar-grid .wide-day { display:none; }
+    .calendar-grid .available { background:var(--pale); }
+    .calendar-grid .unavailable { background:#fff1f1; }
     .primary { width:100%; margin-top:14px; padding:11px 14px; border:0; border-radius:9px; background:var(--green); color:#fff; font-weight:700; }
     .links { display:flex; flex-wrap:wrap; gap:8px; margin-top:16px; }
     .links button { color:var(--green); }
@@ -185,6 +196,7 @@ function htmlPage(instanceId) {
       .frame.desktop .sidebar { display:block; }
       .frame.desktop .patient-nav { display:flex; }
       .frame.desktop .bottom-nav { display:none; }
+      .frame.desktop .calendar-grid .wide-day { display:table-cell; }
     }
     @media (max-width:759px) {
       .frame:not(.desktop) .bottom-nav { display:flex; }
@@ -276,20 +288,20 @@ function htmlPage(instanceId) {
     };
     const screens = [
       {id:"G-01",role:"general",title:"Вход",summary:"Вход по логину и паролю; роль назначает сервер.",fields:["Логин","Пароль"],action:"Войти",links:["G-02","G-04"]},
-      {id:"G-02",role:"general",title:"Регистрация пациента",summary:"Данные для создания аккаунта и привязки к существующей карточке после SMS-проверки.",fields:["Имя и фамилия латиницей","Телефон","Номер комнаты (необязательно)","Логин","Пароль"],action:"Получить SMS-код",links:["G-03"]},
+      {id:"G-02",role:"general",title:"Регистрация пациента",summary:"Данные для создания аккаунта и привязки к существующей карточке после SMS-проверки.",fields:["Имя","Фамилия","Телефон","Номер комнаты (необязательно)","Логин","Пароль","Повторите пароль"],action:"Получить SMS-код",links:["G-03"]},
       {id:"G-03",role:"general",title:"Проверка SMS-кода",summary:"Код действует 5 минут; после 3 неверных попыток проверка завершается.",fields:["SMS-код"],records:["Осталось попыток: 3","Повторная отправка: доступна через 2 минуты"],action:"Подтвердить код",links:["G-01"]},
       {id:"G-04",role:"general",title:"Восстановление аккаунта",summary:"Проверка личности без раскрытия наличия пациентской карточки.",fields:["Телефон","Фамилия латиницей","Имя латиницей"],action:"Продолжить",links:["G-05"]},
       {id:"G-05",role:"general",title:"Ожидание решения",summary:"Нейтральное подтверждение: SMS проверена, запрос ожидает решения Суперадминистратора.",records:["Запрос принят к рассмотрению","Статус: ожидает решения"],action:"Вернуться ко входу",links:["G-01"]},
       {id:"G-06",role:"general",title:"Активация приглашения",summary:"Роль из приглашения; публичного выбора роли нет.",fields:["SMS-код","Логин","Пароль"],records:["Роль приглашения: Бухгалтер"],action:"Активировать приглашение",links:["G-03"]},
       {id:"G-07",role:"general",title:"Ошибки доступа и привязки",summary:"Безопасное объяснение следующего шага без данных другого пациента.",records:["Код истёк или превышено число попыток","Не удалось подтвердить привязку","Доступ ограничен для этой роли"],action:"Вернуться ко входу",links:["G-01","G-04"]},
-      {id:"P-01",role:"patient",title:"Личное расписание",summary:"Только собственные назначения, брони, время и точное место.",records:["Назначено · Массаж|4 декабря · 10:30 · 30 минут","Корпус 1 · Кабинет 204 · Специалист: А. Иванова","Бронь · Грязелечение|5 декабря · 12:00 · 3 сеанса · 180 BYN","Оплатить в кассе до 5 декабря, 18:00 Europe/Minsk"],action:"Открыть расписание",links:["P-02","P-03","P-10"]},
+      {id:"P-01",role:"patient",title:"Личное расписание",summary:"Расписание на день с переключением видов День/Неделя/Месяц.",scheduleViews:{day:["10:30 · Массаж|Корпус 1 · кабинет 204 · 30 минут","15:00 · Грязелечение|Корпус 2 · кабинет 12 · 45 минут"],week:["Пн, 4 декабря · 10:30 · Массаж","Вт, 5 декабря · 12:00 · Грязелечение","Ср, 6 декабря · Нет назначений"],month:["4 декабря · 2 процедуры","5 декабря · 1 процедура","6 декабря · Нет назначений"]},records:["Бронь · Грязелечение|5 декабря · 12:00 · 3 сеанса · 180 BYN","Оплатить в кассе до 5 декабря, 18:00 Europe/Minsk"],action:"Открыть расписание",links:["P-02","P-03","P-10"]},
       {id:"P-02",role:"patient",title:"Детали назначения",summary:"Только просмотр; пациент не меняет назначенное расписание.",records:["Статус: назначено","Процедура: массаж · 30 минут","4 декабря · 10:30 · Корпус 1, кабинет 204","Специалист: А. Иванова"],action:"К расписанию",links:["P-01"]},
-      {id:"P-03",role:"patient",title:"Каталог процедур",summary:"Дополнительные процедуры с ценой, длительностью и рекомендуемым числом сеансов.",records:["Грязелечение|60 BYN за сеанс · 45 минут · рекомендуется 3 сеанса","Массаж|40 BYN за сеанс · 30 минут · рекомендуется 5 сеансов"],action:"Открыть процедуру",links:["P-04"]},
+      {id:"P-03",role:"patient",title:"Каталог процедур",summary:"Дополнительные процедуры с ценой, длительностью и рекомендуемым числом сеансов.",records:["Грязелечение|60 BYN за сеанс · 45 минут · рекомендуется 3 сеанса","Массаж|40 BYN за сеанс · 30 минут · рекомендуется 5 сеансов","Для выбранной процедуры доступны специалисты и места проведения"],action:"Открыть процедуру",links:["P-04","P-05"]},
       {id:"P-04",role:"patient",title:"Детали процедуры",summary:"Описание и польза услуги, параметры курса, изображения процедуры и оборудования.",records:["Грязелечение|Описание и польза процедуры","60 BYN за сеанс · 45 минут","Рекомендуется: 3 сеанса · Фото процедуры и оборудования"],action:"Выбрать специалиста",links:["P-05"]},
-      {id:"P-05",role:"patient",title:"Специалисты процедуры",summary:"Профиль, специализация, стаж и образование специалистов.",records:["А. Иванова|Фото · физиотерапевт · стаж 12 лет","С. Петров|Фото · врач-физиотерапевт · медицинское образование"],action:"Открыть профиль",links:["P-06"]},
+      {id:"P-05",role:"patient",title:"Специалисты процедуры",summary:"Полные ФИО, специализация, стаж и место проведения процедуры.",records:["Анна Сергеевна Иванова|Фото · физиотерапевт · стаж 12 лет · корпус 1, кабинет 204","Сергей Петрович Петров|Фото · врач-физиотерапевт · медицинское образование · корпус 2, кабинет 12"],action:"Открыть профиль",links:["P-06"]},
       {id:"P-06",role:"patient",title:"Профиль специалиста",summary:"Профессиональная информация и постоянное место проведения процедуры.",records:["А. Иванова · физиотерапевт","Стаж 12 лет · медицинское образование","Корпус 1 · кабинет 204 · процедура: грязелечение"],action:"Перейти к календарю",links:["P-07"]},
-      {id:"P-07",role:"patient",title:"Календарь и выбор сеансов",summary:"Свободные слоты в диапазоне от текущей даты −3 до +3 месяцев; статусы показаны текстом.",records:["4 декабря · 10:00 · Свободно","4 декабря · 10:45 · Недоступно","4 декабря · 11:30 · Свободно","Выбрано: 1 из 3 сеансов · сумма пересчитывается сервером"],action:"Проверить бронь",links:["P-08"]},
-      {id:"P-08",role:"patient",title:"Проверка брони",summary:"Слоты и рассчитанная сумма до отправки; конфликт доступности возвращает к календарю.",records:["Грязелечение · специалист А. Иванова","4, 5 и 6 декабря · по 45 минут","Итого: 180 BYN · бронь временная до закрытия следующего рабочего дня оплаты"],action:"Создать бронь",links:["P-07","P-09"]},
+      {id:"P-07",role:"patient",title:"Календарь и выбор сеансов",summary:"Шахматка выбранного специалиста: даты по горизонтали, время по вертикали. На мобильном показаны три даты, на широком экране — неделя.",slotGrid:true,records:["Специалист: Анна Сергеевна Иванова · корпус 1, кабинет 204","Выбрано: 1 из 3 сеансов · сумма пересчитывается сервером"],action:"Проверить бронь",links:["P-08"]},
+      {id:"P-08",role:"patient",title:"Проверка брони",summary:"Каждый сеанс и дата выбираются отдельно; сумма рассчитывается до отправки.",fields:["Дата сеанса 1","Время сеанса 1","Дата сеанса 2","Время сеанса 2","Дата сеанса 3","Время сеанса 3"],records:["Грязелечение · специалист Анна Сергеевна Иванова","По 45 минут на каждый сеанс","Итого: 180 BYN · бронь временная до закрытия следующего рабочего дня оплаты"],action:"Создать бронь",links:["P-07","P-09"]},
       {id:"P-09",role:"patient",title:"Активная бронь и оплата",summary:"Неизменяемый срок оплаты, сумма и назначенная касса; отмена доступна пока бронь активна.",records:["3 сеанса · 180 BYN","Касса санатория · корпус 1, первый этаж","Оплатить до 5 декабря, 18:00 · Europe/Minsk","Срок зафиксирован при создании брони"],action:"Отменить бронь",links:["P-01"]},
       {id:"P-10",role:"patient",title:"Уведомления",summary:"Только собственные уведомления и ссылки на связанные назначения или брони.",records:["Подтверждена оплата брони · сегодня, 09:30","Изменено расписание процедуры · вчера, 16:10"],action:"Открыть уведомление",links:["P-02","P-09"]},
       {id:"SA-01",role:"superadmin",title:"Календарь расписания",summary:"Расписания специалистов, рабочие интервалы и текстовые статусы слотов.",records:["А. Иванова · 09:00 Свободно · 09:30 Назначено","С. Петров · 10:00 Забронировано · 10:30 Свободно","Дата и специалист выбираются до просмотра интервалов"],action:"Начать назначение",links:["SA-02","SA-05"]},
@@ -330,6 +342,7 @@ function htmlPage(instanceId) {
     const reviewNote = document.querySelector("#reviewNote");
     const notice = document.querySelector("#notice");
     let activeScreen = initial.screen;
+    let scheduleViewMode = "day";
     let lastAppliedState = "";
 
     function currentScreen() {
@@ -443,6 +456,141 @@ function htmlPage(instanceId) {
       return list;
     }
 
+    function renderPatientRegistrationFields() {
+      const list = document.createElement("div");
+      list.className = "field-list";
+      const values = {};
+      const definitions = [
+        ["Имя", "text", "given-name"],
+        ["Фамилия", "text", "family-name"],
+        ["Телефон", "tel", "tel"],
+        ["Номер комнаты (необязательно)", "text", "off"],
+        ["Логин", "text", "username"],
+        ["Пароль", "password", "new-password"],
+        ["Повторите пароль", "password", "new-password"],
+      ];
+      let passwordInput;
+      let confirmationInput;
+      for (const [label, type, autocomplete] of definitions) {
+        const field = document.createElement("label");
+        field.className = "field";
+        field.textContent = label;
+        const input = document.createElement("input");
+        input.className = "field-value";
+        input.type = type;
+        input.autocomplete = autocomplete;
+        input.setAttribute("aria-label", label);
+        field.append(input);
+        list.append(field);
+        if (label === "Пароль") passwordInput = input;
+        if (label === "Повторите пароль") confirmationInput = input;
+      }
+
+      const validation = document.createElement("p");
+      validation.className = "validation-message";
+      validation.setAttribute("role", "status");
+      validation.setAttribute("aria-live", "polite");
+      validation.textContent = "Повторите пароль для проверки.";
+      list.append(validation);
+
+      function passwordsMatch(showRequiredMessage) {
+        const password = passwordInput.value;
+        const confirmation = confirmationInput.value;
+        const match = password.length > 0 && password === confirmation;
+        const incomplete = !password || !confirmation;
+        confirmationInput.setAttribute("aria-invalid", String(!match && !incomplete));
+        confirmationInput.setCustomValidity(
+          !match && !incomplete ? "Пароли должны совпадать." : "",
+        );
+        validation.className = "validation-message";
+        if (match) {
+          validation.textContent = "Пароли совпадают.";
+          validation.classList.add("success");
+        } else if (incomplete && !showRequiredMessage) {
+          validation.textContent = "Повторите пароль для проверки.";
+        } else {
+          validation.textContent = incomplete
+            ? "Введите пароль и повторите его."
+            : "Пароли не совпадают.";
+          validation.classList.add("error");
+        }
+        return match;
+      }
+
+      passwordInput.addEventListener("input", () => passwordsMatch(false));
+      confirmationInput.addEventListener("input", () => passwordsMatch(false));
+      return { element: list, passwordsMatch };
+    }
+
+    function renderPatientScheduleViews(screen) {
+      const section = document.createElement("section");
+      const controls = document.createElement("div");
+      controls.className = "schedule-modes";
+      controls.setAttribute("role", "group");
+      controls.setAttribute("aria-label", "Период расписания");
+      for (const [mode, label] of [["day", "День"], ["week", "Неделя"], ["month", "Месяц"]]) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = label;
+        button.setAttribute("aria-pressed", String(scheduleViewMode === mode));
+        button.addEventListener("click", () => {
+          scheduleViewMode = mode;
+          render();
+        });
+        controls.append(button);
+      }
+      section.append(controls);
+      const cards = document.createElement("div");
+      cards.className = "cards";
+      for (const record of screen.scheduleViews[scheduleViewMode]) {
+        appendTextCard(cards, record);
+      }
+      section.append(cards);
+      return section;
+    }
+
+    function renderPatientSlotGrid() {
+      const table = document.createElement("table");
+      table.className = "calendar-grid";
+      const caption = document.createElement("caption");
+      caption.textContent = "Свободные и недоступные слоты выбранного специалиста";
+      table.append(caption);
+
+      const dates = ["4 дек", "5 дек", "6 дек", "7 дек", "8 дек", "9 дек", "10 дек"];
+      const slots = [
+        ["09:00", ["Свободно", "Недоступно", "Свободно", "Свободно", "Назначено", "Свободно", "Свободно"]],
+        ["10:00", ["Назначено", "Свободно", "Свободно", "Недоступно", "Свободно", "Свободно", "Свободно"]],
+        ["11:00", ["Свободно", "Свободно", "Забронировано", "Свободно", "Свободно", "Назначено", "Свободно"]],
+      ];
+      const head = table.createTHead().insertRow();
+      const timeHeading = document.createElement("th");
+      timeHeading.scope = "col";
+      timeHeading.textContent = "Время";
+      head.append(timeHeading);
+      dates.forEach((date, index) => {
+        const heading = document.createElement("th");
+        heading.scope = "col";
+        heading.textContent = date;
+        if (index >= 3) heading.className = "wide-day";
+        head.append(heading);
+      });
+
+      const body = table.createTBody();
+      for (const [time, statuses] of slots) {
+        const row = body.insertRow();
+        const timeCell = row.insertCell();
+        timeCell.textContent = time;
+        statuses.forEach((status, index) => {
+          const cell = row.insertCell();
+          cell.textContent = status;
+          cell.className = status === "Свободно" ? "available" : "unavailable";
+          if (index >= 3) cell.classList.add("wide-day");
+          cell.setAttribute("aria-label", time + ", " + dates[index] + ": " + status);
+        });
+      }
+      return table;
+    }
+
     function renderState(screen, state) {
       const panel = document.createElement("section");
       panel.className = "state-panel " + state;
@@ -495,13 +643,6 @@ function htmlPage(instanceId) {
       renderScreenOptions();
       content.replaceChildren();
 
-      if (roleSelect.value === "patient" && screen.role === "patient" && initial.viewport === "desktop") {
-        const proposal = document.createElement("p");
-        proposal.className = "proposal";
-        proposal.textContent = "Предложение для review: разделы пациента показаны горизонтальными вкладками на широком экране; паттерн не утверждён.";
-        content.append(proposal);
-      }
-
       const title = document.createElement("h1");
       title.textContent = screen.id + " · " + screen.title;
       const intro = document.createElement("p");
@@ -510,10 +651,19 @@ function htmlPage(instanceId) {
       content.append(title, intro);
 
       const selectedState = stateSelect.value;
+      let registration = null;
       if (selectedState !== "loaded") {
         content.append(renderState(screen, selectedState));
       } else {
-        if (screen.fields?.length) content.append(renderFields(screen.fields));
+        if (screen.id === "G-02") {
+          registration = renderPatientRegistrationFields();
+          content.append(registration.element);
+        } else if (screen.scheduleViews) {
+          content.append(renderPatientScheduleViews(screen));
+        } else if (screen.fields?.length) {
+          content.append(renderFields(screen.fields));
+        }
+        if (screen.slotGrid) content.append(renderPatientSlotGrid());
         if (screen.records?.length) {
           const cards = document.createElement("div");
           cards.className = "cards";
@@ -525,6 +675,7 @@ function htmlPage(instanceId) {
         primary.className = "primary";
         primary.textContent = screen.action;
         primary.addEventListener("click", () => {
+          if (registration && !registration.passwordsMatch(true)) return;
           if (screen.links?.length) selectScreen(screen.links[0]);
           else setState("success");
         });
